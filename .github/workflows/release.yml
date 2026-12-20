@@ -20,7 +20,8 @@ jobs:
             asset: LemmeGetThatSong-linux-x64
           - os: windows-latest
             asset: LemmeGetThatSong-windows-x64.exe
-          - os: macos-14
+          # macos-latest is Apple silicon; pinned versions get retired.
+          - os: macos-latest
             asset: LemmeGetThatSong-macos-arm64.zip
     runs-on: ${{ matrix.os }}
 

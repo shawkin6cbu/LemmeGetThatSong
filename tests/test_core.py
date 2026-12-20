@@ -351,7 +351,8 @@ def test_extract_archive_filters_like_zip(tmp_path):
     assert sorted(os.listdir(dest / "Song")) == ["notes.mid", "song.ini"]
     assert any("install.exe" in s for s in skipped)
     assert not os.path.exists(str(dest) + ".raw")
-    assert not os.access(dest / "Song" / "song.ini", os.X_OK)
+    if os.name != "nt":                  # Windows has no executable bit
+        assert not os.access(dest / "Song" / "song.ini", os.X_OK)
 
 
 def test_extract_archive_never_keeps_symlinks(tmp_path):
@@ -407,13 +408,14 @@ def test_download_rar_without_tool_keeps_archive(tmp_path, monkeypatch):
 
 
 def test_find_program_ignores_relative_path(tmp_path, monkeypatch):
-    exe = tmp_path / "sometool"
+    # Windows only treats files with a PATHEXT extension as programs.
+    exe = tmp_path / ("sometool.exe" if os.name == "nt" else "sometool")
     exe.write_text("#!/bin/sh\n"); exe.chmod(0o755)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PATH", "." + os.pathsep + "")
     assert files.find_program(["sometool"]) == ""
     monkeypatch.setenv("PATH", str(tmp_path))
-    assert files.find_program(["sometool"]) == str(exe)
+    assert files.find_program(["sometool"]).lower() == str(exe).lower()
 
 
 def test_libarchive_fallback(tmp_path, monkeypatch):
