@@ -37,3 +37,6 @@ taste.json
 
 # Settings
 settings.json
+
+# Test / tool caches
+.pytest_cache/

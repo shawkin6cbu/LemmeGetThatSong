@@ -1,0 +1,4 @@
+# Release-build tooling, locked to requirements-build.txt the same way.
+-c requirements.txt
+pyinstaller>=6.10
+pytest>=8

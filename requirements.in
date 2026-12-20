@@ -1,0 +1,5 @@
+# Direct dependencies. requirements.txt is the hash-locked build of this file:
+#   uv pip compile requirements.in --universal --generate-hashes -o requirements.txt
+PySide6-Essentials>=6.8
+requests>=2.32
+pygame>=2.6          # optional: in-app song previews
