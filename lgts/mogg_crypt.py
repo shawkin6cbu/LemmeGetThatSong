@@ -24,7 +24,10 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
+
+from .files import find_program, tool_env
 
 PLAIN_MOGG = 0x0A
 HEADER_SIZE = 8
@@ -40,8 +43,9 @@ class MoggCryptError(RuntimeError):
 # archive could drop a file named "onyx" must NOT be here. That rules out
 # ~/Downloads and similar. Users outside these paths set ONYX_BIN explicitly
 # or point the app at the binary once, which is stored in CONFIG_PATH.
+# The folder next to the app itself is not searched either: a portable
+# executable usually sits in Downloads or on the Desktop.
 SEARCH_DIRS = [
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "onyx"),
     os.path.expanduser("~/.local/share/LemmeGetThatSong/onyx"),
     os.path.expanduser("~/.config/LemmeGetThatSong/onyx"),
 ]
@@ -56,14 +60,14 @@ def _candidates():
         yield env
 
     try:
-        with open(CONFIG_PATH) as f:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
             saved = f.read().strip()
         if saved:
             yield saved
     except OSError:
         pass
 
-    found = shutil.which("onyx")
+    found = find_program(["onyx"])   # never the current folder
     if found:
         yield found
 
@@ -88,13 +92,21 @@ def _binary() -> str:
         f"PATH, set ONYX_BIN, or write its path to {CONFIG_PATH}")
 
 
+def current_binary() -> str:
+    """Path of the Onyx binary that would be used, or "" if none."""
+    try:
+        return _binary()
+    except MoggCryptError:
+        return ""
+
+
 def set_binary(path: str) -> None:
     """Persist a user-chosen onyx path (used by the GUI's file picker)."""
     path = os.path.abspath(os.path.expanduser(path))
     if not (os.path.isfile(path) and os.access(path, os.X_OK)):
         raise MoggCryptError(f"not an executable file: {path}")
     os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
-    with open(CONFIG_PATH, "w") as f:
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         f.write(path)
 
 
@@ -128,8 +140,12 @@ def decrypt(data: bytes) -> bytes:
             f.write(data)
 
         try:
+            # Argument list, never a shell string. No console window on Windows.
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             p = subprocess.run([exe, "unwrap", src, "--to", dst],
-                               capture_output=True, timeout=TIMEOUT)
+                               capture_output=True, timeout=TIMEOUT,
+                               stdin=subprocess.DEVNULL, creationflags=flags,
+                               env=tool_env())
         except subprocess.TimeoutExpired:
             raise MoggCryptError(f"onyx timed out after {TIMEOUT}s")
         except OSError as e:
@@ -160,7 +176,6 @@ def decrypt(data: bytes) -> bytes:
 
 
 if __name__ == "__main__":
-    import sys
     if len(sys.argv) != 3:
         sys.exit("usage: mogg_crypt.py <in.mogg> <out.mogg>")
 

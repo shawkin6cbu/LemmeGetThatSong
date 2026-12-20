@@ -2,8 +2,6 @@
 mogg_check.py — detect encrypted .mogg audio in Rock Band CON / ex-CON songs
 and hand it off to an in-process decryptor.
 
-Drop next to yarg_gui.py and `import mogg_check`.
-
 Mogg header: 4-byte LE version word.
     0x0A  = plain, Ogg stream starts at header_size     -> YARG OK
     0x0B+ = encrypted (0x0D is typical for Wii-sourced) -> YARG rejects the song
@@ -25,7 +23,9 @@ import shutil
 import struct
 from dataclasses import dataclass
 
-log = logging.getLogger("yarg.mogg")
+from .files import is_inside, safe_join
+
+log = logging.getLogger("lgts.mogg")
 
 PLAIN_MOGG = 0x0A
 
@@ -68,11 +68,14 @@ class Stfs:
     """Minimal read-only STFS parser. Enough to list files and pull them out."""
 
     MAGICS = (b"CON ", b"LIVE", b"PIRS")
+    MAX_SIZE = 2 * 1024 ** 3
 
     def __init__(self, path: str):
+        if os.path.getsize(path) > self.MAX_SIZE:
+            raise ValueError("STFS package is implausibly large")
         with open(path, "rb") as f:
             self.d = f.read()
-        if self.d[:4] not in self.MAGICS:
+        if self.d[:4] not in self.MAGICS or len(self.d) < 0x1000:
             raise ValueError("not an STFS package")
         self.sex = (~self.d[0x37B]) & 1          # 0 = female, 1 = male
         self.first_table = 0xB000 if self.sex == 0 else 0xC000
@@ -150,37 +153,10 @@ class Stfs:
     def read(self, e: StfsEntry) -> bytes:
         return self._read_chain(e.start, e.blocks)[:e.size]
 
-    @staticmethod
-    def _safe_join(dest: str, entry_path: str) -> str | None:
-        """
-        Resolve an entry path inside `dest`, or None if it escapes.
-
-        File names in an STFS package are attacker-controlled bytes. Without
-        this, an entry named "../../../.ssh/authorized_keys" or an absolute
-        path writes anywhere the process can reach.
-        """
-        parts = []
-        for raw in entry_path.replace("\\", "/").split("/"):
-            part = raw.strip().strip(".")
-            if not part or raw in (".", ".."):
-                continue
-            # Drop drive letters and any residual separators.
-            part = part.split(":")[-1].replace("/", "").replace("\\", "")
-            if part:
-                parts.append(part)
-        if not parts:
-            return None
-
-        out = os.path.normpath(os.path.join(dest, *parts))
-        root = os.path.abspath(dest)
-        if os.path.commonpath([root, os.path.abspath(out)]) != root:
-            return None
-        return out
-
     def extract_all(self, dest: str) -> None:
         os.makedirs(dest, exist_ok=True)
         for e in self.files():
-            out = self._safe_join(dest, e.path)
+            out = safe_join(dest, e.path)
             if out is None:
                 log.warning(f"Skipping unsafe STFS entry: {e.path!r}")
                 continue
@@ -251,7 +227,7 @@ class DecryptError(RuntimeError):
 
 def decryptor_available() -> bool:
     try:
-        import mogg_crypt
+        from . import mogg_crypt
     except ImportError:
         return False
     # An adapter may wrap an external binary that isn't installed. If it
@@ -268,7 +244,7 @@ def decryptor_available() -> bool:
 def decrypt_file(src: str, dst: str) -> None:
     """Decrypt one mogg via mogg_crypt.decrypt(). Validates the result."""
     try:
-        import mogg_crypt
+        from . import mogg_crypt
     except ImportError:
         raise DecryptError("mogg_crypt.py not found — drop a decryptor "
                            "implementation next to mogg_check.py")
@@ -321,16 +297,18 @@ def process_con(con_path: str, songs_dir: str, name: str) -> tuple[str, str]:
     reports = scan(con_path)
     enc = [r for r in reports if r.encrypted]
     if not enc:
-        return con_path, f"Saved:\n{con_path}\n\nAudio OK (mogg 0x0A)."
+        return con_path, f"Saved:\n{con_path}\n\nAudio OK."
 
     vers = ", ".join(sorted({f"0x{r.version:02X}" for r in enc}))
     if not decryptor_available():
         return con_path, (f"Saved:\n{con_path}\n\n"
                           f"Encrypted audio ({vers}) — YARG will skip this song.\n"
-                          f"No decryptor available: add mogg_crypt.py.")
+                          f"Install Onyx to repair it (see Settings).")
 
     dest = os.path.join(songs_dir, name)
-    if os.path.exists(dest):
+    if not is_inside(songs_dir, dest):
+        raise ValueError("refusing to extract outside the songs folder")
+    if os.path.isdir(dest) and not os.path.islink(dest):
         shutil.rmtree(dest)
     Stfs(con_path).extract_all(dest)
 
@@ -395,7 +373,7 @@ def autofix(path: str, songs_dir: str | None = None, name: str | None = None,
     vers = ", ".join(sorted({f"0x{r.version:02X}" for r in enc}))
     if not decryptor_available():
         notes.append(f"Encrypted audio ({vers}) — YARG will skip this song.\n"
-                     f"No decryptor available: set ONYX_BIN.")
+                     f"Install Onyx to repair it (see Settings).")
         return path, "\n".join(notes)
 
     done, errs = decrypt_in_place(path, progress=progress)

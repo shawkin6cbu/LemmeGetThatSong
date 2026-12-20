@@ -1,73 +1,121 @@
 # LemmeGetThatSong
 
 A desktop chart downloader for [YARG](https://yarg.in). Searches Chorus Encore,
-RhythmVerse, and YARG Charts at once, and drops charts straight into your songs
-folder.
+RhythmVerse and YARG Charts at once and drops charts straight into your songs
+folder. Windows, macOS and Linux.
 
 ![screenshot](docs/screenshot.png)
 
 ## What it does
 
-- **One search, three sources.** Chorus Encore, RhythmVerse, and YARG Charts
-  queried in parallel, results merged and deduplicated.
-- **Difficulty at a glance.** Guitar / bass / drums / keys / vocals ratings per
-  chart, with pro-drums filtering.
-- **Direct downloads.** Pulls `.sng` straight from Encore's CDN instead of
-  bouncing through Google Drive, so no throttling and no confirm pages.
-- **Handles Rock Band CONs.** Detects the container format from magic bytes
-  rather than trusting the file extension, unpacks CONs into the ex-CON layout
-  YARG expects, and flags files YARG can't read.
-- **Taste-based recommendations.** Learns from what you download and suggests
-  artists via MusicBrainz.
+- **One search, three sources.** Chorus Encore, RhythmVerse and YARG Charts are
+  queried in parallel; results are merged and de-duplicated.
+- **Filter by any combination of instruments.** Click Guitar + Drums + Vocals
+  and you only see charts that have all three.
+- **Hide official charts.** One click hides Harmonix / Neversoft charts you
+  probably already own from the games and DLC. The list of hidden charters is
+  yours to edit, and you can right-click any chart to hide its charter.
+- **Knows what you already have.** Your songs folder is scanned at any depth
+  (`Songs/Rock/Artist/Album/Song/` works), reading each chart's own metadata,
+  and owned charts are ticked. "Hide owned" removes them from results.
+- **Queue downloads.** Select several rows and download them all; the app
+  keeps working while they come in.
+- **Unpacks everything for you.** ZIP, RAR and 7z downloads are extracted
+  into a ready-to-play folder automatically.
+- **Handles Rock Band CONs.** Detects formats from file contents rather than
+  names, and flags (or, with Onyx, repairs) encrypted audio that YARG skips.
+- **Recommendations.** Suggests artists based on what you download
+  (optional; see Privacy).
+- **Dark and light themes**, and an interface-size setting.
 
 ## Install
 
-Grab the binary for your platform from
-[Releases](../../releases). No Python needed.
+Download the file for your system from [Releases](../../releases). No Python
+needed.
 
-**Linux**
+**Windows:** run `LemmeGetThatSong-windows-x64.exe`. SmartScreen warns because
+the program is not code-signed: choose "More info", then "Run anyway".
+
+**macOS (Apple silicon):** unzip `LemmeGetThatSong-macos-arm64.zip`, then
+right-click the app and choose Open the first time (it is not notarized).
+
+**Linux:**
 
 ```bash
 chmod +x LemmeGetThatSong-linux-x64
+```
+
+```bash
 ./LemmeGetThatSong-linux-x64
 ```
 
-**Windows** — run the `.exe`. SmartScreen will warn you because the binary is
-unsigned; "More info" then "Run anyway".
+To check a download, compare it with `SHA256SUMS.txt` from the same release.
 
 ### From source
 
 ```bash
-git clone https://github.com/YOURNAME/LemmeGetThatSong
+git clone https://github.com/shawkin6cbu/LemmeGetThatSong
+```
+
+```bash
 cd LemmeGetThatSong
+```
+
+```bash
 pip install -r requirements.txt
+```
+
+```bash
 python yarg_gui.py
 ```
 
-Linux also needs Tk: `sudo apt install python3-tk`
+Python 3.10 or newer. `requirements.txt` is hash-locked; edit
+`requirements.in` and re-lock with
+`uv pip compile requirements.in --universal --generate-hashes -o requirements.txt`.
+
+## Using it
+
+1. Type a song, artist or album and press Enter.
+2. Narrow with the chips: **Must have** instruments, **Pro drums**,
+   **Hide official charts**, **Hide owned**.
+3. Double-click a chart (or select several and press **Download**).
+
+Shortcuts: `Ctrl+F` search, `Enter` download selected, `Ctrl+,` settings.
+Click a column header to sort. Right-click a row for more.
 
 ## Encrypted Rock Band audio (optional)
 
-Some Rock Band CONs — especially ones converted from Wii — ship with encrypted
-`.mogg` audio. YARG can't read those and silently skips the song, which is
-confusing when the download appeared to work.
+Some Rock Band CONs, especially Wii conversions, ship with encrypted `.mogg`
+audio. YARG silently skips those songs. The app detects this and tells you. To
+repair them, install [Onyx](https://github.com/mtolly/onyx/releases)
+separately, then use **Settings → Locate Onyx…** (or put `onyx` on `PATH`, or
+set `ONYX_BIN`). Everything else works without it.
 
-This app detects that case and tells you. To actually repair it, install
-[Onyx Music Game Toolkit](https://github.com/mtolly/onyx/releases) separately.
+## Privacy and safety
 
+- No account, no telemetry, no auto-updater.
+- Search text goes to the three chart sites. If recommendations are on, the
+  names of artists you download go to MusicBrainz and ListenBrainz. Pressing
+  Preview looks the song up on Deezer / iTunes. That is everything.
+- Downloads are treated as untrusted: nothing is ever executed, archives
+  cannot write outside your songs folder, and programs or scripts hidden in a
+  ZIP are skipped.
 
-Once installed, put it anywhere on `PATH`, or in an `onyx/` folder next to the
-executable, or set `ONYX_BIN=/path/to/onyx`. Extracted AppImages are found
-automatically.
+Details and how to report a problem: [SECURITY.md](SECURITY.md).
 
-Check what's detected in your library:
+## Development
 
 ```bash
-python mogg_check.py /path/to/your/songs
+pip install -r requirements.txt -r requirements-build.txt
 ```
 
-Everything else works without Onyx. Most charts — anything `.sng` or `.zip`,
-which is the large majority — never need it.
+```bash
+pytest
+```
+
+```bash
+pyinstaller LemmeGetThatSong.spec
+```
 
 ## Notes
 
@@ -76,4 +124,4 @@ which is the large majority — never need it.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
