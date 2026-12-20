@@ -18,6 +18,7 @@ folder. Windows, macOS and Linux.
 - **Knows what you already have.** Your songs folder is scanned at any depth
   (`Songs/Rock/Artist/Album/Song/` works), reading each chart's own metadata,
   and owned charts are ticked. "Hide owned" removes them from results.
+- **30-second previews** that play inside the app, with a volume slider.
 - **Queue downloads.** Select several rows and download them all; the app
   keeps working while they come in.
 - **Unpacks everything for you.** ZIP, RAR and 7z downloads are extracted

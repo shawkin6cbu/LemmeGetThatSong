@@ -121,6 +121,14 @@ QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QScrollBar:horizontal { height: 0; }
 
+QSlider::groove:horizontal { height: 6px; border-radius: 3px;
+                             background: %(surface2)s; }
+QSlider::sub-page:horizontal { background: %(accent)s; border-radius: 3px; }
+QSlider::handle:horizontal { width: 16px; height: 16px; margin: -5px 0;
+                             border-radius: 8px; background: %(text)s; }
+QSlider::handle:horizontal:hover { background: %(accent_hover)s; }
+QSlider:focus { outline: none; }
+
 QProgressBar { background: %(surface2)s; border: none; border-radius: 3px;
                max-height: 6px; min-height: 6px; }
 QProgressBar::chunk { background: %(accent)s; border-radius: 3px; }

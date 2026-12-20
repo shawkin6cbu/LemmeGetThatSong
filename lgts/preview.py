@@ -14,6 +14,7 @@ import threading
 from dataclasses import dataclass
 
 from . import net
+from .files import norm
 
 log = logging.getLogger("lgts.preview")
 
@@ -33,6 +34,18 @@ class Preview:
 _cache: dict[tuple[str, str], Preview | None] = {}
 _lock = threading.Lock()
 _mixer = None            # None = not tried yet, False = unavailable
+_volume = 0.7
+
+
+def set_volume(level: float) -> None:
+    """Preview loudness, 0.0 to 1.0. Applies immediately if something plays."""
+    global _volume
+    _volume = max(0.0, min(float(level), 1.0))
+    if _mixer:
+        try:
+            _mixer.set_volume(_volume)
+        except Exception:
+            pass
 
 
 def _audio():
@@ -65,17 +78,37 @@ def lookup(artist: str, title: str) -> Preview | None:
 
 
 def _deezer(artist: str, title: str) -> Preview | None:
+    """
+    Deezer's strict artist:"…" track:"…" search misses many songs it does
+    have, so search loosely and pick the best match ourselves.
+    """
     try:
         j = net.api_json("GET", DEEZER_API, timeout=8, params={
-            "q": f'artist:"{artist}" track:"{title}"', "limit": 1})
-        data = (j or {}).get("data") or []
-        t = data[0] if data and isinstance(data[0], dict) else {}
-        url = t.get("preview")
-        if not isinstance(url, str) or not url.startswith("https://"):
-            return None
-        who = t.get("artist") if isinstance(t.get("artist"), dict) else {}
-        return Preview(url, "deezer", True,
-                       str(t.get("title", ""))[:200], str(who.get("name", ""))[:200])
+            "q": f"{artist} {title}", "limit": 15})
+        want_a, want_t = norm(artist), norm(title)
+        best, best_score = None, 0
+        for t in (j or {}).get("data") or []:
+            if not isinstance(t, dict):
+                continue
+            url = t.get("preview")
+            if not isinstance(url, str) or not url.startswith("https://"):
+                continue
+            who = t.get("artist") if isinstance(t.get("artist"), dict) else {}
+            got_a, got_t = norm(str(who.get("name", ""))), norm(str(t.get("title", "")))
+            if not got_a or not got_t:
+                continue
+            # Same artist is required; then the closer the title the better,
+            # so the studio track beats "(Live)" and tribute-band covers.
+            if not (got_a == want_a or got_a in want_a or want_a in got_a):
+                continue
+            score = (3 if got_t == want_t else
+                     2 if got_t.startswith(want_t) or want_t.startswith(got_t) else
+                     1 if want_t in got_t or got_t in want_t else 0)
+            if score > best_score:
+                best_score = score
+                best = Preview(url, "deezer", True, str(t.get("title", ""))[:200],
+                               str(who.get("name", ""))[:200])
+        return best
     except Exception as e:
         log.debug("Deezer preview lookup failed: %s", e)
         return None
@@ -110,6 +143,7 @@ def play(p: Preview) -> bool:
             return False
         music.stop()
         music.load(io.BytesIO(data))
+        music.set_volume(_volume)
         music.play()
         return True
     except Exception as e:
