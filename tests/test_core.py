@@ -482,3 +482,38 @@ def test_onyx_not_searched_next_to_app():
     from lgts import mogg_crypt
     here = os.path.dirname(os.path.dirname(os.path.abspath(mogg_crypt.__file__)))
     assert all(not d.startswith(here) for d in mogg_crypt.SEARCH_DIRS)
+
+
+# ── previews ───────────────────────────────────────────────────────────────
+
+def deezer(monkeypatch, tracks):
+    from lgts import preview
+    preview._cache.clear()
+    data = [{"title": t, "artist": {"name": a}, "preview": u} for a, t, u in tracks]
+    monkeypatch.setattr(net, "api_json", lambda *a, **k: {"data": data})
+    return preview
+
+
+def test_preview_picks_matching_track(monkeypatch):
+    p = deezer(monkeypatch, [
+        ("Pickin' On Series", "Trailer Trash", "https://cdn.example/cover.mp3"),
+        ("Modest Mouse", "Trailer Trash (Live)", "https://cdn.example/live.mp3"),
+        ("Modest Mouse", "Trailer Trash", "https://cdn.example/right.mp3"),
+    ])._deezer("Modest Mouse", "Trailer Trash")
+    assert p.url.endswith("right.mp3") and p.playable
+
+
+def test_preview_rejects_wrong_artist_and_bad_urls(monkeypatch):
+    pv = deezer(monkeypatch, [
+        ("Someone Else", "Hysteria", "https://cdn.example/a.mp3"),
+        ("Muse", "Hysteria", "http://cdn.example/insecure.mp3"),
+        ("Muse", "Hysteria", "file:///etc/passwd"),
+    ])
+    assert pv._deezer("Muse", "Hysteria") is None
+
+
+def test_preview_volume_is_clamped():
+    from lgts import preview
+    preview.set_volume(5); assert preview._volume == 1.0
+    preview.set_volume(-1); assert preview._volume == 0.0
+    preview.set_volume(0.7)

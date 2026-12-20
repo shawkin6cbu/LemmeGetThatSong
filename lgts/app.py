@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox,
                                QComboBox, QDialog, QFileDialog, QFrame,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu,
                                QMessageBox, QProgressBar, QPushButton, QScrollArea,
+                               QSlider,
                                QSizePolicy, QStackedWidget, QStyledItemDelegate,
                                QTableView, QVBoxLayout, QWidget)
 
@@ -269,7 +270,7 @@ class DiffBars(QWidget):
 
 
 class ArtLabel(QLabel):
-    SIZE = 212
+    SIZE = 180
 
     def __init__(self, palette):
         super().__init__()
@@ -774,6 +775,23 @@ class MainWindow(QWidget):
         self.page_btn.clicked.connect(self.open_source_page)
         row.addWidget(self.preview_btn); row.addWidget(self.page_btn)
         dl.addLayout(row)
+        if preview is not None:
+            dl.addSpacing(4)
+            vrow = QHBoxLayout(); vrow.setSpacing(10)
+            vlbl = QLabel("Volume")
+            vlbl.setObjectName("dMeta")
+            self.volume = QSlider(Qt.Horizontal)
+            self.volume.setRange(0, 100)
+            self.volume.setPageStep(10)
+            self.volume.setValue(round(
+                max(0.0, min(self.settings["preview_volume"], 1.0)) * 100))
+            self.volume.setToolTip("Preview volume")
+            self.volume.setAccessibleName("Preview volume")
+            self.volume.valueChanged.connect(self._volume_changed)
+            self.volume.sliderReleased.connect(self._volume_saved)
+            preview.set_volume(self.volume.value() / 100)
+            vrow.addWidget(vlbl); vrow.addWidget(self.volume, 1)
+            dl.addLayout(vrow)
         content.addWidget(detail)
 
         # Status bar
@@ -1167,9 +1185,19 @@ class MainWindow(QWidget):
             self.say("No preview found for this song")
         elif QMessageBox.question(
                 self, "Preview",
-                "This preview cannot be played inside the app.\n"
-                "Open it in your browser instead?") == QMessageBox.Yes:
+                "Only an Apple Music sample was found for this song, and the "
+                "app cannot play that format.\nOpen it in your browser "
+                "instead?") == QMessageBox.Yes:
             open_url(p.url)
+
+    def _volume_changed(self, value: int):
+        preview.set_volume(value / 100)
+        self.settings["preview_volume"] = value / 100
+        if not self.volume.isSliderDown():       # keyboard / wheel / click
+            self._volume_saved()
+
+    def _volume_saved(self):
+        files.save_settings(self.settings)
 
     def _watch_preview(self):
         if not preview.is_playing():
@@ -1333,6 +1361,12 @@ class MainWindow(QWidget):
 def main() -> int:
     logging.basicConfig(level=logging.INFO, datefmt="%H:%M:%S",
                         format="%(asctime)s [%(levelname)s] %(message)s")
+    if len(sys.argv) == 2 and sys.argv[1] == "--selfcheck":
+        # Maintenance/CI hook: can this build play previews?
+        ok = preview is not None and preview._audio() is not None
+        print(f"{APP_NAME} {__version__}: preview playback "
+              f"{'available' if ok else 'UNAVAILABLE'}")
+        return 0 if ok else 1
     if len(sys.argv) == 4 and sys.argv[1] == "--extract":
         # Maintenance/CI hook: unpack one RAR/7z with the app's own extractor
         # (and its safety filter) to check that a packaged build can do it.

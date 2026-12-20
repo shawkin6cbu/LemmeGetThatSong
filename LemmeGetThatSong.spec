@@ -50,5 +50,5 @@ if sys.platform == "darwin":
         name="LemmeGetThatSong.app",
         bundle_identifier="io.github.shawkin6cbu.lemmegetthatsong",
         info_plist={"NSHighResolutionCapable": True,
-                    "CFBundleShortVersionString": "2.0.0"},
+                    "CFBundleShortVersionString": "2.0.1"},
     )

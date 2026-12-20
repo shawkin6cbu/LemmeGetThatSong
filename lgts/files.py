@@ -37,6 +37,7 @@ DEFAULTS = {
     "hidden_charters": DEFAULT_HIDDEN_CHARTERS,
     "hide_owned": False,
     "recommendations": True,
+    "preview_volume": 0.7,
 }
 
 
